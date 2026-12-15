@@ -44,6 +44,14 @@ class ListingClientImplTest {
   }
 
   @Test
+  void missingServiceUrlMeansUnavailable() {
+    ListingClient unconfigured = new ListingClientImpl(RestClient.builder().baseUrl("").build());
+
+    assertThatThrownBy(() -> unconfigured.lookup("caller-token", listingId))
+        .isInstanceOf(ListingServiceUnavailableException.class);
+  }
+
+  @Test
   void ownerViewCarriesStatusAndForwardsCallerToken() {
     server.expect(requestTo("http://listing-service/v1/listings/" + listingId))
         .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer caller-token"))

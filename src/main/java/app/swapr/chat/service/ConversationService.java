@@ -12,13 +12,15 @@ import app.swapr.chat.exception.ListingServiceUnavailableException;
 import app.swapr.chat.exception.NotFoundException;
 import app.swapr.chat.exception.ValidationException;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 
 /** Starts conversations and carries their messages between the two participants. */
 public interface ConversationService {
 
   /** Starts a conversation about another user's available listing, or returns the one that exists. */
   StartedConversation start(UUID callerId, String bearerToken, StartConversationRequest request)
-      throws ValidationException, ConflictException, ListingServiceUnavailableException;
+      throws ValidationException, ConflictException, ListingServiceUnavailableException,
+      DataIntegrityViolationException;
 
   /** Returns a conversation the caller takes part in. */
   ConversationResponse get(UUID callerId, UUID id) throws NotFoundException;

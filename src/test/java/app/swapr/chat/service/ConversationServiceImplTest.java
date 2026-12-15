@@ -339,7 +339,7 @@ class ConversationServiceImplTest {
   @Test
   void sendStoresMessageAsIsAndMovesConversationActivity() {
     Conversation conversation = conversation();
-    when(conversationRepository.findById(conversation.id())).thenReturn(Optional.of(conversation));
+    when(conversationRepository.findByIdForUpdate(conversation.id())).thenReturn(Optional.of(conversation));
     when(messageRepository.save(any(Message.class))).thenAnswer(call -> call.getArgument(0));
     String body = "  hello  ";
 
@@ -354,9 +354,22 @@ class ConversationServiceImplTest {
   }
 
   @Test
+  void sendTimesMessageAfterTheLatestActivityWhenTheClockIsNotLater() {
+    Conversation conversation = new Conversation(UUID.randomUUID(), listingId, owner, caller, NOW.minusSeconds(60));
+    conversation.recordActivity(NOW);
+    when(conversationRepository.findByIdForUpdate(conversation.id())).thenReturn(Optional.of(conversation));
+    when(messageRepository.save(any(Message.class))).thenAnswer(call -> call.getArgument(0));
+
+    MessageResponse sent = conversationService.send(caller, conversation.id(), new SendMessageRequest("hi"));
+
+    assertThat(sent.createdAt()).isEqualTo(Instant.parse("2026-06-01T10:00:00.000001Z"));
+    assertThat(conversation.lastActivityAt()).isEqualTo(sent.createdAt());
+  }
+
+  @Test
   void sendRejectsBlankAndTooLongBodies() {
     Conversation conversation = conversation();
-    when(conversationRepository.findById(conversation.id())).thenReturn(Optional.of(conversation));
+    when(conversationRepository.findByIdForUpdate(conversation.id())).thenReturn(Optional.of(conversation));
     String longest = "x".repeat(ConversationServiceImpl.MAX_BODY_LENGTH);
 
     for (String bad : new String[] {null, "", "   ", longest + "x"}) {
@@ -371,7 +384,7 @@ class ConversationServiceImplTest {
   @Test
   void sendAcceptsBodyAtTheLimit() {
     Conversation conversation = conversation();
-    when(conversationRepository.findById(conversation.id())).thenReturn(Optional.of(conversation));
+    when(conversationRepository.findByIdForUpdate(conversation.id())).thenReturn(Optional.of(conversation));
     when(messageRepository.save(any(Message.class))).thenAnswer(call -> call.getArgument(0));
     String longest = "x".repeat(ConversationServiceImpl.MAX_BODY_LENGTH);
 
@@ -382,7 +395,7 @@ class ConversationServiceImplTest {
   @Test
   void sendIsHiddenFromOutsiders() {
     Conversation conversation = conversation();
-    when(conversationRepository.findById(conversation.id())).thenReturn(Optional.of(conversation));
+    when(conversationRepository.findByIdForUpdate(conversation.id())).thenReturn(Optional.of(conversation));
 
     assertThatThrownBy(() -> conversationService.send(UUID.randomUUID(), conversation.id(),
         new SendMessageRequest("hi"))).isInstanceOf(NotFoundException.class);

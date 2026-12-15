@@ -1,12 +1,14 @@
 package app.swapr.chat.repository;
 
 import app.swapr.chat.model.Conversation;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,6 +18,11 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
 
   /** Returns the conversation a user started about a listing. */
   Optional<Conversation> findByListingIdAndInterestedUserId(UUID listingId, UUID interestedUserId);
+
+  /** Returns a conversation, locking its row until the transaction ends. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select c from Conversation c where c.id = :id")
+  Optional<Conversation> findByIdForUpdate(@Param("id") UUID id);
 
   /** Returns the user's most recently active conversations. */
   @Query("select c from Conversation c where c.ownerId = :userId or c.interestedUserId = :userId "

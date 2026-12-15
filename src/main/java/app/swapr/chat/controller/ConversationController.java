@@ -14,6 +14,7 @@ import app.swapr.chat.exception.ValidationException;
 import app.swapr.chat.service.ConversationService;
 import java.net.URI;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -40,7 +41,8 @@ class ConversationController {
   @PostMapping
   ResponseEntity<ConversationResponse> start(@AuthenticationPrincipal Jwt jwt,
       @RequestBody StartConversationRequest request)
-      throws ValidationException, ConflictException, ListingServiceUnavailableException {
+      throws ValidationException, ConflictException, ListingServiceUnavailableException,
+      DataIntegrityViolationException {
     StartedConversation started = conversationService.start(userId(jwt), jwt.getTokenValue(), request);
     ConversationResponse conversation = started.conversation();
     if (started.created()) {

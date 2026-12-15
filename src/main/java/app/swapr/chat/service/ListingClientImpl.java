@@ -31,7 +31,7 @@ class ListingClientImpl implements ListingClient {
           .body(ListingSummary.class);
     } catch (HttpClientErrorException.NotFound e) {
       return new ListingLookup.NotAvailable();
-    } catch (RestClientException e) {
+    } catch (RestClientException | IllegalArgumentException e) {
       throw new ListingServiceUnavailableException(UNAVAILABLE);
     }
     if (summary == null || summary.ownerId() == null) {

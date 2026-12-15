@@ -61,7 +61,8 @@ class ConversationServiceImpl implements ConversationService {
   @Override
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public StartedConversation start(UUID callerId, String bearerToken, StartConversationRequest request)
-      throws ValidationException, ConflictException, ListingServiceUnavailableException {
+      throws ValidationException, ConflictException, ListingServiceUnavailableException,
+      DataIntegrityViolationException {
     UUID listingId = request.listingId();
     if (listingId == null) {
       throw invalid("listingId", "is required");
@@ -148,9 +149,14 @@ class ConversationServiceImpl implements ConversationService {
   @Override
   public MessageResponse send(UUID callerId, UUID id, SendMessageRequest request)
       throws NotFoundException, ValidationException {
-    Conversation conversation = participantConversation(callerId, id);
+    Conversation conversation = conversationRepository.findByIdForUpdate(id)
+        .filter(c -> c.hasParticipant(callerId))
+        .orElseThrow(() -> new NotFoundException("conversation not found"));
     String body = validBody(request.body());
-    Message message = new Message(UUID.randomUUID(), id, callerId, body, now());
+    Instant earliest = conversation.lastActivityAt().plus(1, ChronoUnit.MICROS);
+    Instant clockNow = now();
+    Message message = new Message(UUID.randomUUID(), id, callerId, body,
+        clockNow.isBefore(earliest) ? earliest : clockNow);
     messageRepository.save(message);
     conversation.recordActivity(message.createdAt());
     conversationRepository.save(conversation);
