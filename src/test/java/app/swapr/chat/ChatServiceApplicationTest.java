@@ -2,7 +2,10 @@ package app.swapr.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import app.swapr.chat.repository.ConversationRepository;
+import app.swapr.chat.repository.MessageRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.health.actuate.endpoint.CompositeHealthDescriptor;
@@ -10,9 +13,11 @@ import org.springframework.boot.health.actuate.endpoint.HealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest(properties = {
     ChatServiceApplicationTest.NO_DATABASE,
@@ -26,6 +31,12 @@ class ChatServiceApplicationTest {
 
   static final String NO_DATABASE =
       "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration";
+
+  @MockitoBean
+  private ConversationRepository conversationRepository;
+
+  @MockitoBean
+  private MessageRepository messageRepository;
 
   private final HealthEndpoint health;
 
@@ -53,6 +64,11 @@ class ChatServiceApplicationTest {
   void failsToStartWhenInternalTokenIsEmpty() {
     SpringApplicationBuilder app = new SpringApplicationBuilder(ChatServiceApplication.class)
         .profiles("qa")
+        .initializers(context -> {
+          GenericApplicationContext generic = (GenericApplicationContext) context;
+          generic.registerBean(ConversationRepository.class, () -> mock(ConversationRepository.class));
+          generic.registerBean(MessageRepository.class, () -> mock(MessageRepository.class));
+        })
         .properties(
             NO_DATABASE,
             "server.port=0",
