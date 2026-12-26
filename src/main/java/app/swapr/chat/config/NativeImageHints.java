@@ -7,6 +7,7 @@ import app.swapr.chat.dto.MessageList;
 import app.swapr.chat.dto.MessageResponse;
 import app.swapr.chat.dto.SendMessageRequest;
 import app.swapr.chat.dto.StartConversationRequest;
+import app.swapr.chat.dto.SystemMessageRequest;
 import app.swapr.chat.exception.FieldError;
 import java.util.UUID;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
@@ -24,6 +25,7 @@ class NativeImageHints implements RuntimeHintsRegistrar {
     hints.reflection().registerType(UUID[].class);
     new BindingReflectionHintsRegistrar().registerReflectionHints(hints.reflection(),
         FieldError.class, StartConversationRequest.class, SendMessageRequest.class, MessageResponse.class,
-        ConversationResponse.class, ConversationPage.class, MessageList.class, ListingSummary.class);
+        ConversationResponse.class, ConversationPage.class, MessageList.class, ListingSummary.class,
+        SystemMessageRequest.class);
   }
 }
