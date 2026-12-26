@@ -7,6 +7,7 @@ import app.swapr.chat.dto.MessageResponse;
 import app.swapr.chat.dto.SendMessageRequest;
 import app.swapr.chat.dto.StartConversationRequest;
 import app.swapr.chat.dto.StartedConversation;
+import app.swapr.chat.dto.SystemMessageRequest;
 import app.swapr.chat.exception.ConflictException;
 import app.swapr.chat.exception.ListingServiceUnavailableException;
 import app.swapr.chat.exception.NotFoundException;
@@ -35,6 +36,9 @@ public interface ConversationService {
   /** Sends a message from the caller. */
   MessageResponse send(UUID callerId, UUID id, SendMessageRequest request)
       throws NotFoundException, ValidationException;
+
+  /** Posts a system message, creating the conversation first when the two users have none. */
+  MessageResponse postSystemMessage(SystemMessageRequest request) throws ValidationException;
 
   /** Deletes every conversation the user takes part in, with its messages. */
   void deleteAllForUser(UUID userId);

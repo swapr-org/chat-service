@@ -16,6 +16,7 @@ import app.swapr.chat.dto.MessageResponse;
 import app.swapr.chat.dto.SendMessageRequest;
 import app.swapr.chat.dto.StartConversationRequest;
 import app.swapr.chat.dto.StartedConversation;
+import app.swapr.chat.dto.SystemMessageRequest;
 import app.swapr.chat.exception.ConflictException;
 import app.swapr.chat.exception.FieldError;
 import app.swapr.chat.exception.ListingServiceUnavailableException;
@@ -23,6 +24,7 @@ import app.swapr.chat.exception.NotFoundException;
 import app.swapr.chat.exception.ValidationException;
 import app.swapr.chat.model.Conversation;
 import app.swapr.chat.model.Message;
+import app.swapr.chat.model.MessageType;
 import app.swapr.chat.repository.ConversationRepository;
 import app.swapr.chat.repository.MessageRepository;
 import java.nio.charset.StandardCharsets;
@@ -346,6 +348,8 @@ class ConversationServiceImplTest {
     MessageResponse sent = conversationService.send(owner, conversation.id(), new SendMessageRequest(body));
 
     assertThat(sent.senderId()).isEqualTo(owner);
+    assertThat(sent.type()).isEqualTo(MessageType.USER);
+    assertThat(sent.offerId()).isNull();
     assertThat(sent.conversationId()).isEqualTo(conversation.id());
     assertThat(sent.body()).isEqualTo(body);
     assertThat(sent.createdAt()).isEqualTo(NOW);
@@ -400,6 +404,72 @@ class ConversationServiceImplTest {
     assertThatThrownBy(() -> conversationService.send(UUID.randomUUID(), conversation.id(),
         new SendMessageRequest("hi"))).isInstanceOf(NotFoundException.class);
     verifyNoInteractions(messageRepository);
+  }
+
+  @Test
+  void postSystemMessageCreatesTheConversationIfAbsentAndStoresSystemMessage() {
+    UUID offerId = UUID.randomUUID();
+    Conversation conversation = conversation();
+    when(conversationRepository.findByListingAndInterestedUserForUpdate(listingId, caller))
+        .thenReturn(Optional.of(conversation));
+
+    MessageResponse posted = conversationService.postSystemMessage(
+        new SystemMessageRequest(listingId, owner, caller, offerId, "Offer made"));
+
+    verify(conversationRepository).insertIfAbsent(any(UUID.class), eq(listingId), eq(owner), eq(caller), eq(NOW));
+    ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+    verify(messageRepository).save(saved.capture());
+    assertThat(saved.getValue().type()).isEqualTo(MessageType.SYSTEM);
+    assertThat(saved.getValue().senderId()).isNull();
+    assertThat(saved.getValue().offerId()).isEqualTo(offerId);
+    assertThat(saved.getValue().body()).isEqualTo("Offer made");
+    assertThat(posted).isEqualTo(MessageResponse.from(saved.getValue()));
+    assertThat(posted.conversationId()).isEqualTo(conversation.id());
+    assertThat(posted.createdAt()).isEqualTo(NOW);
+    assertThat(conversation.lastActivityAt()).isEqualTo(NOW);
+    verify(conversationRepository).save(conversation);
+    verifyNoInteractions(listingClient);
+  }
+
+  @Test
+  void postSystemMessageReportsEveryInvalidFieldAndStoresNothing() {
+    assertThatThrownBy(() -> conversationService.postSystemMessage(
+        new SystemMessageRequest(null, null, null, null, " ")))
+        .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.errors()).containsExactlyInAnyOrder(
+            new FieldError("listingId", "is required"),
+            new FieldError("ownerId", "is required"),
+            new FieldError("interestedUserId", "is required"),
+            new FieldError("offerId", "is required"),
+            new FieldError("body", "must not be blank")));
+
+    verifyNoInteractions(conversationRepository, messageRepository);
+  }
+
+  @Test
+  void postSystemMessageRejectsTheOwnerAsInterestedUserAndTooLongBody() {
+    String tooLong = "x".repeat(ConversationServiceImpl.MAX_BODY_LENGTH + 1);
+
+    assertThatThrownBy(() -> conversationService.postSystemMessage(
+        new SystemMessageRequest(listingId, owner, owner, UUID.randomUUID(), tooLong)))
+        .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.errors()).containsExactlyInAnyOrder(
+            new FieldError("interestedUserId", "must not be the owner"),
+            new FieldError("body", "must be at most 2000 characters")));
+
+    verifyNoInteractions(conversationRepository, messageRepository);
+  }
+
+  @Test
+  void postSystemMessageTimesMessageAfterTheLatestActivityWhenTheClockIsNotLater() {
+    Conversation conversation = conversation();
+    conversation.recordActivity(NOW.plusSeconds(5));
+    when(conversationRepository.findByListingAndInterestedUserForUpdate(listingId, caller))
+        .thenReturn(Optional.of(conversation));
+
+    MessageResponse posted = conversationService.postSystemMessage(
+        new SystemMessageRequest(listingId, owner, caller, UUID.randomUUID(), "Offer accepted"));
+
+    assertThat(posted.createdAt()).isEqualTo(Instant.parse("2026-06-01T10:00:05.000001Z"));
+    assertThat(conversation.lastActivityAt()).isEqualTo(posted.createdAt());
   }
 
   @Test

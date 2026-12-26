@@ -24,6 +24,21 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
   @Query("select c from Conversation c where c.id = :id")
   Optional<Conversation> findByIdForUpdate(@Param("id") UUID id);
 
+  /** Stores a conversation unless one already exists for the listing and interested user. */
+  @Modifying
+  @Query(value = "insert into conversations "
+      + "(id, listing_id, owner_id, interested_user_id, created_at, last_activity_at) "
+      + "values (:id, :listingId, :ownerId, :interestedUserId, :now, :now) "
+      + "on conflict (listing_id, interested_user_id) do nothing", nativeQuery = true)
+  void insertIfAbsent(@Param("id") UUID id, @Param("listingId") UUID listingId, @Param("ownerId") UUID ownerId,
+      @Param("interestedUserId") UUID interestedUserId, @Param("now") Instant now);
+
+  /** Returns the conversation a user started about a listing, locking its row until the transaction ends. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select c from Conversation c where c.listingId = :listingId and c.interestedUserId = :interestedUserId")
+  Optional<Conversation> findByListingAndInterestedUserForUpdate(@Param("listingId") UUID listingId,
+      @Param("interestedUserId") UUID interestedUserId);
+
   /** Returns the user's most recently active conversations. */
   @Query("select c from Conversation c where c.ownerId = :userId or c.interestedUserId = :userId "
       + "order by c.lastActivityAt desc, c.id desc")

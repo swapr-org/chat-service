@@ -7,6 +7,7 @@ import app.swapr.chat.dto.MessageResponse;
 import app.swapr.chat.dto.SendMessageRequest;
 import app.swapr.chat.dto.StartConversationRequest;
 import app.swapr.chat.dto.StartedConversation;
+import app.swapr.chat.dto.SystemMessageRequest;
 import app.swapr.chat.exception.ConflictException;
 import app.swapr.chat.exception.FieldError;
 import app.swapr.chat.exception.ListingServiceUnavailableException;
@@ -152,15 +153,22 @@ class ConversationServiceImpl implements ConversationService {
     Conversation conversation = conversationRepository.findByIdForUpdate(id)
         .filter(c -> c.hasParticipant(callerId))
         .orElseThrow(() -> new NotFoundException("conversation not found"));
-    String body = validBody(request.body());
-    Instant earliest = conversation.lastActivityAt().plus(1, ChronoUnit.MICROS);
-    Instant clockNow = now();
-    Message message = new Message(UUID.randomUUID(), id, callerId, body,
-        clockNow.isBefore(earliest) ? earliest : clockNow);
-    messageRepository.save(message);
-    conversation.recordActivity(message.createdAt());
-    conversationRepository.save(conversation);
-    return MessageResponse.from(message);
+    bodyError(request.body()).ifPresent(error -> {
+      throw new ValidationException(List.of(error));
+    });
+    return append(conversation, at -> new Message(UUID.randomUUID(), id, callerId, request.body(), at));
+  }
+
+  @Override
+  public MessageResponse postSystemMessage(SystemMessageRequest request) throws ValidationException {
+    validate(request);
+    conversationRepository.insertIfAbsent(UUID.randomUUID(), request.listingId(), request.ownerId(),
+        request.interestedUserId(), now());
+    Conversation conversation = conversationRepository
+        .findByListingAndInterestedUserForUpdate(request.listingId(), request.interestedUserId())
+        .orElseThrow();
+    return append(conversation,
+        at -> Message.system(UUID.randomUUID(), conversation.id(), request.offerId(), request.body(), at));
   }
 
   @Override
@@ -168,14 +176,45 @@ class ConversationServiceImpl implements ConversationService {
     conversationRepository.deleteAllForUser(userId);
   }
 
-  private static String validBody(String body) throws ValidationException {
+  private static void validate(SystemMessageRequest request) throws ValidationException {
+    List<FieldError> errors = new ArrayList<>();
+    requireId(errors, "listingId", request.listingId());
+    requireId(errors, "ownerId", request.ownerId());
+    requireId(errors, "interestedUserId", request.interestedUserId());
+    requireId(errors, "offerId", request.offerId());
+    if (request.interestedUserId() != null && request.interestedUserId().equals(request.ownerId())) {
+      errors.add(new FieldError("interestedUserId", "must not be the owner"));
+    }
+    bodyError(request.body()).ifPresent(errors::add);
+    if (!errors.isEmpty()) {
+      throw new ValidationException(errors);
+    }
+  }
+
+  private static void requireId(List<FieldError> errors, String field, UUID id) {
+    if (id == null) {
+      errors.add(new FieldError(field, "is required"));
+    }
+  }
+
+  private MessageResponse append(Conversation conversation, Function<Instant, Message> messageAt) {
+    Instant earliest = conversation.lastActivityAt().plus(1, ChronoUnit.MICROS);
+    Instant clockNow = now();
+    Message message = messageAt.apply(clockNow.isBefore(earliest) ? earliest : clockNow);
+    messageRepository.save(message);
+    conversation.recordActivity(message.createdAt());
+    conversationRepository.save(conversation);
+    return MessageResponse.from(message);
+  }
+
+  private static Optional<FieldError> bodyError(String body) {
     if (body == null || body.isBlank()) {
-      throw invalid("body", "must not be blank");
+      return Optional.of(new FieldError("body", "must not be blank"));
     }
     if (body.length() > MAX_BODY_LENGTH) {
-      throw invalid("body", "must be at most " + MAX_BODY_LENGTH + " characters");
+      return Optional.of(new FieldError("body", "must be at most " + MAX_BODY_LENGTH + " characters"));
     }
-    return body;
+    return Optional.empty();
   }
 
   private Conversation participantConversation(UUID callerId, UUID id) throws NotFoundException {
