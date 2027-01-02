@@ -29,6 +29,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -50,13 +52,15 @@ class ConversationServiceImpl implements ConversationService {
   private final MessageRepository messageRepository;
   private final ListingClient listingClient;
   private final Clock clock;
+  private final Environment environment;
 
   ConversationServiceImpl(ConversationRepository conversationRepository, MessageRepository messageRepository,
-      ListingClient listingClient, Clock clock) {
+      ListingClient listingClient, Clock clock, Environment environment) {
     this.conversationRepository = conversationRepository;
     this.messageRepository = messageRepository;
     this.listingClient = listingClient;
     this.clock = clock;
+    this.environment = environment;
   }
 
   @Override
@@ -172,7 +176,10 @@ class ConversationServiceImpl implements ConversationService {
   }
 
   @Override
-  public void deleteAllForUser(UUID userId) {
+  public void deleteAllForUser(UUID userId) throws NotFoundException {
+    if (!environment.acceptsProfiles(Profiles.of("qa"))) {
+      throw new NotFoundException("resource not found");
+    }
     conversationRepository.deleteAllForUser(userId);
   }
 
