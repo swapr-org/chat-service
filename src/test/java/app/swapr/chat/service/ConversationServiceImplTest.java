@@ -38,11 +38,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
+import org.springframework.mock.env.MockEnvironment;
 
 @ExtendWith(MockitoExtension.class)
 class ConversationServiceImplTest {
@@ -57,6 +60,8 @@ class ConversationServiceImplTest {
   @Mock
   private ListingClient listingClient;
 
+  private final MockEnvironment environment = new MockEnvironment();
+
   private ConversationService conversationService;
 
   private final UUID caller = UUID.randomUUID();
@@ -66,7 +71,8 @@ class ConversationServiceImplTest {
   @BeforeEach
   void setUp() {
     Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    conversationService = new ConversationServiceImpl(conversationRepository, messageRepository, listingClient, clock);
+    conversationService = new ConversationServiceImpl(conversationRepository, messageRepository, listingClient, clock,
+        environment);
   }
 
   private Conversation conversation() {
@@ -473,9 +479,20 @@ class ConversationServiceImplTest {
   }
 
   @Test
-  void deleteAllForUserDeletesTheirConversations() {
+  void deleteAllForUserDeletesTheirConversationsUnderQa() {
+    environment.setActiveProfiles("qa");
+
     conversationService.deleteAllForUser(caller);
 
     verify(conversationRepository).deleteAllForUser(caller);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"local", "prod"})
+  void deleteAllForUserIsNotFoundAndDeletesNothingOutsideQa(String profile) {
+    environment.setActiveProfiles(profile);
+
+    assertThatThrownBy(() -> conversationService.deleteAllForUser(caller)).isInstanceOf(NotFoundException.class);
+    verifyNoInteractions(conversationRepository, messageRepository);
   }
 }

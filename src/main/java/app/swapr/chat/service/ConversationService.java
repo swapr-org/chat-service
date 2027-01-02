@@ -40,6 +40,9 @@ public interface ConversationService {
   /** Posts a system message, creating the conversation first when the two users have none. */
   MessageResponse postSystemMessage(SystemMessageRequest request) throws ValidationException;
 
-  /** Deletes every conversation the user takes part in, with its messages. */
-  void deleteAllForUser(UUID userId);
+  /**
+   * Deletes every conversation the user takes part in, with its messages. Works only under the {@code qa}
+   * profile.
+   */
+  void deleteAllForUser(UUID userId) throws NotFoundException;
 }
